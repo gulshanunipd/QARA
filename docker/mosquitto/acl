@@ -1,0 +1,5 @@
+# Nodes may publish only to their own event topic (identity = certificate CN).
+pattern write aisemes/v1/events/%u
+# The verifier consumes all node events.
+user verifier
+topic read aisemes/v1/events/#

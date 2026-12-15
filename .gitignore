@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.hypothesis/
+build/
+dist/
+
+# Secrets and generated deployment material (created by scripts/bootstrap_deployment.py)
+.env
+deploy/
+*.key
+*.token
+
+# Downloaded data and run outputs
+data/raw/
+data/artefacts/
+results/
+var/
+formal/results/
+formal/proverif/build/
+formal/tools/tla2tools.jar
+
+.DS_Store

@@ -1,0 +1,9 @@
+# Managed services of a node: relative paths under the node root (/srv/node).
+services:
+  busybox: {files: [bin/busybox], version: "1.37"}
+  libc: {files: [lib/ld-musl-x86_64.so.1]}
+  pkg-manager: {files: [sbin/apk, usr/lib/libapk.so.2.14.0]}
+  crypto: {files: [usr/lib/libssl.so.3, usr/lib/libcrypto.so.3]}
+  config: {files: [etc/passwd, etc/group, etc/shadow, etc/hostname, etc/inittab, etc/fstab, etc/profile]}
+  tls-trust: {files: [etc/ssl/certs/ca-certificates.crt]}
+  motd: {files: [etc/motd], criticality: optional}

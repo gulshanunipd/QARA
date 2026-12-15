@@ -1,0 +1,103 @@
+# AI-SEMES development profile (SRS 6.1): PostgreSQL, Mosquitto (mTLS, TLS 1.3),
+# verifier API over TLS, 4 PoRA validators (f = 1, quorum 3), 2 prover agents.
+# Bootstrap first:  python scripts/bootstrap_deployment.py --out deploy
+name: aisemes
+
+x-validator: &validator
+  image: aisemes:1.0
+  environment: [AISEMES_VALIDATOR_TOKEN]
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: {POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: aisemes}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "postgres"], interval: 2s, retries: 30}
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    volumes:
+      - ./docker/mosquitto:/mosquitto/config:ro
+      - ./deploy/certs-broker:/mosquitto/certs:ro
+
+  validator-0:
+    <<: *validator
+    build: .
+    command: [validator, --id, validator-0, --key, /deploy/validators/validator-0.key, --trust, /deploy/trust.json,
+              --ledger, /ledger/validator-0.jsonl, --tls-cert, /deploy/certs/validator-0.crt,
+              --tls-key, /deploy/certs/validator-0.key]
+    volumes: [./deploy:/deploy:ro, ledger0:/ledger]
+  validator-1:
+    <<: *validator
+    command: [validator, --id, validator-1, --key, /deploy/validators/validator-1.key, --trust, /deploy/trust.json,
+              --ledger, /ledger/validator-1.jsonl, --tls-cert, /deploy/certs/validator-1.crt,
+              --tls-key, /deploy/certs/validator-1.key]
+    volumes: [./deploy:/deploy:ro, ledger1:/ledger]
+    depends_on: [validator-0]
+  validator-2:
+    <<: *validator
+    command: [validator, --id, validator-2, --key, /deploy/validators/validator-2.key, --trust, /deploy/trust.json,
+              --ledger, /ledger/validator-2.jsonl, --tls-cert, /deploy/certs/validator-2.crt,
+              --tls-key, /deploy/certs/validator-2.key]
+    volumes: [./deploy:/deploy:ro, ledger2:/ledger]
+    depends_on: [validator-0]
+  validator-3:
+    <<: *validator
+    command: [validator, --id, validator-3, --key, /deploy/validators/validator-3.key, --trust, /deploy/trust.json,
+              --ledger, /ledger/validator-3.jsonl, --tls-cert, /deploy/certs/validator-3.crt,
+              --tls-key, /deploy/certs/validator-3.key]
+    volumes: [./deploy:/deploy:ro, ledger3:/ledger]
+    depends_on: [validator-0]
+
+  verifier:
+    image: aisemes:1.0
+    depends_on:
+      postgres: {condition: service_healthy}
+      mosquitto: {condition: service_started}
+      validator-0: {condition: service_started}
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        aisemes init --data-dir /var/aisemes --validator-endpoints /deploy/endpoints.json &&
+        exec aisemes serve --data-dir /var/aisemes --host 0.0.0.0 --port 8443
+        --tls-cert /deploy/certs/verifier.crt --tls-key /deploy/certs/verifier.key --ca /deploy/certs/ca.crt
+        --validator-endpoints /deploy/endpoints.json
+    environment:
+      AISEMES_DB_URL: "postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@postgres/aisemes"
+      AISEMES_VALIDATOR_TOKEN: "${AISEMES_VALIDATOR_TOKEN}"
+      AISEMES_BASE_INTERVAL_S: "60"
+      AISEMES_MIN_INTERVAL_S: "5"
+      AISEMES_MAX_INTERVAL_S: "300"
+      AISEMES_MQTT_HOST: mosquitto
+      AISEMES_MQTT_CERT: /deploy/certs/verifier.crt
+      AISEMES_MQTT_KEY: /deploy/certs/verifier.key
+    ports: ["127.0.0.1:8443:8443"]
+    volumes: [./deploy:/deploy:ro, ./deploy/verifier-data:/var/aisemes]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl,urllib.request;urllib.request.urlopen('https://verifier:8443/healthz',context=ssl.create_default_context(cafile='/deploy/certs/ca.crt'))"]
+      interval: 2s
+      retries: 60
+
+  enroller:
+    image: aisemes:1.0
+    depends_on: {verifier: {condition: service_healthy}}
+    entrypoint: ["sh", "/app/enrol.sh"]
+    environment: {NODES: "node-1 node-2"}
+    volumes: [./deploy/certs:/deploy/certs:ro, ./deploy/nodes:/deploy/nodes, ./deploy/verifier-data:/var/aisemes:ro]
+    restart: "no"
+
+  agent-1:
+    image: aisemes:1.0
+    depends_on: {enroller: {condition: service_completed_successfully}}
+    command: [agent, --config, /deploy/nodes/node-1/agent.yaml]
+    volumes: [./deploy/certs:/deploy/certs:ro, ./deploy/nodes:/deploy/nodes:ro]
+    restart: unless-stopped
+  agent-2:
+    image: aisemes:1.0
+    depends_on: {enroller: {condition: service_completed_successfully}}
+    command: [agent, --config, /deploy/nodes/node-2/agent.yaml]
+    volumes: [./deploy/certs:/deploy/certs:ro, ./deploy/nodes:/deploy/nodes:ro]
+    restart: unless-stopped
+
+volumes: {pgdata: {}, ledger0: {}, ledger1: {}, ledger2: {}, ledger3: {}}

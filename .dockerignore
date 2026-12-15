@@ -1,0 +1,10 @@
+.venv
+data/raw
+data/artefacts/download
+deploy
+results
+paper
+var
+**/__pycache__
+.pytest_cache
+.hypothesis

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-SEMES · Attestation Dashboard</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true">◆</span> AI-SEMES <small>v{{ version }}</small></div>
+  <div class="trust" title="Software-only attestation under a trusted host OS; no hardware root of trust.">
+    Software trust boundary: host OS assumed honest
+  </div>
+  <form id="login" class="login" autocomplete="off">
+    <label for="token" class="sr">API token</label>
+    <input id="token" type="password" placeholder="Paste API token" aria-label="API token">
+    <button type="submit">Connect</button>
+    <button type="button" id="logout" hidden>Disconnect</button>
+  </form>
+</header>
+
+<main id="app" hidden>
+  <section class="kpis" aria-label="Summary">
+    <div class="kpi"><span id="k-nodes">–</span><label>Nodes</label></div>
+    <div class="kpi pass"><span id="k-pass">–</span><label>PASS</label></div>
+    <div class="kpi fail"><span id="k-fail">–</span><label>FAIL</label></div>
+    <div class="kpi inc"><span id="k-inc">–</span><label>Inconclusive / unknown</label></div>
+    <div class="kpi"><span id="k-alerts">–</span><label>Open alerts</label></div>
+    <div class="kpi"><span id="k-ledger">–</span><label>Finalised commitments</label></div>
+    <div class="kpi"><span id="k-audit">–</span><label>Audit chain</label></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Inventory</h2>
+      <input id="filter" type="search" placeholder="Filter nodes…" aria-label="Filter nodes">
+      <span class="muted" id="refreshed"></span>
+    </div>
+    <table id="nodes">
+      <thead><tr><th>Node</th><th>Status</th><th>Verdict</th><th>Risk</th><th>Last attested</th><th>Next</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="hint">The verdict is decided only by signatures, freshness and manifest hashes. Risk is advisory:
+      it changes <em>when</em> and <em>how deeply</em> a node is attested, never whether it passes.</p>
+  </section>
+
+  <div class="grid2">
+    <section class="panel">
+      <div class="panel-head"><h2>Alerts</h2>
+        <select id="alert-filter" aria-label="Alert status"><option value="open">Open</option><option value="">All</option></select></div>
+      <ul id="alerts" class="list"></ul>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Consensus proposals</h2></div>
+      <ul id="proposals" class="list"></ul>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Audit history</h2>
+      <a class="btn-link" id="export-decisions" href="#">Export decisions (CSV)</a></div>
+    <ul id="audit" class="list mono"></ul>
+  </section>
+</main>
+
+<aside id="detail" class="drawer" hidden aria-live="polite">
+  <button class="close" id="close-detail" aria-label="Close">×</button>
+  <div id="detail-body"></div>
+</aside>
+
+<section id="welcome" class="welcome">
+  <h1>Remote attestation for software-defined IoT fleets</h1>
+  <p>Paste an API token above to view node inventory, attestation verdicts, AI risk, consensus finality and the
+    tamper-evident audit history. Tokens are created with <code>aisemes token create</code>.</p>
+</section>
+<div id="toast" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

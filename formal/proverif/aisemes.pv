@@ -1,0 +1,115 @@
+(* AI-SEMES challenge-response attestation (SRS 9.3, 13.2).
+   Dolev-Yao attacker controls the network, can enrol its own nodes and
+   obtains the keys of compromised nodes. Signatures are Ed25519 with a
+   domain-separation context string; hashes are random oracles.
+   Variants selected by the preprocessor flag (see run.sh):
+     (none)   implemented protocol
+     NONONCE  evidence omits the nonce        -> replay (injectivity) fails
+     NOCTX    no domain-separation tags: evidence and events share a format
+     NOVSIG   node does not check the verifier's signature on challenges *)
+
+set ignoreTypes = true.   (* conservative: admit type-flaw attacks *)
+
+type skey. type pkey. type nonce. type id.
+fun pk(skey): pkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; checksign(sign(m, k), pk(k)) = m.
+fun h(bitstring): bitstring.
+
+const CTX_CHAL: bitstring.  const CTX_EVID: bitstring.  const CTX_EVENT: bitstring.
+free c: channel.
+free good: bitstring.                   (* authorised baseline measurement *)
+table registry(id, pkey).               (* verifier's node-key registry *)
+
+event VIssue(id, nonce).
+event NAcceptChallenge(id, nonce).
+event NSend(id, nonce, bitstring).
+event VAccept(id, nonce, bitstring).
+event Compromised(id).
+
+(* ---- Verifier ---------------------------------------------------------- *)
+let Verifier(skV: skey) =
+  in(c, nid: id);
+  get registry(=nid, pkN) in
+  new n: nonce;
+  event VIssue(nid, n);
+#ifdef NOCTX
+  out(c, sign((nid, n), skV));
+#else
+  out(c, sign((CTX_CHAL, nid, n), skV));
+#endif
+  in(c, ev: bitstring);
+#ifdef NOCTX
+  let (=nid, =n, hm: bitstring) = checksign(ev, pkN) in
+#elif defined(NONONCE)
+  let (=CTX_EVID, =nid, hm: bitstring) = checksign(ev, pkN) in
+#else
+  let (=CTX_EVID, =nid, =n, hm: bitstring) = checksign(ev, pkN) in
+#endif
+  event VAccept(nid, n, hm).
+
+(* ---- Honest prover agent ------------------------------------------------ *)
+let Node(nid: id, skN: skey, pkV: pkey, m: bitstring) =
+  in(c, ch: bitstring);
+#ifdef NOVSIG
+  let (=CTX_CHAL, =nid, n: nonce) = ch in
+#elif defined(NOCTX)
+  let (=nid, n: nonce) = checksign(ch, pkV) in
+#else
+  let (=CTX_CHAL, =nid, n: nonce) = checksign(ch, pkV) in
+#endif
+  event NAcceptChallenge(nid, n);
+  event NSend(nid, n, h(m));
+#ifdef NOCTX
+  out(c, sign((nid, n, h(m)), skN)).
+#elif defined(NONONCE)
+  out(c, sign((CTX_EVID, nid, h(m)), skN)).
+#else
+  out(c, sign((CTX_EVID, nid, n, h(m)), skN)).
+#endif
+
+(* Signed runtime events (file changes) whose sequence number and payload are
+   influenced by the attacker (e.g. it chooses which file to touch). *)
+let NodeEvents(nid: id, skN: skey) =
+  in(c, (seq: bitstring, payload: bitstring));
+#ifdef NOCTX
+  out(c, sign((nid, seq, payload), skN)).
+#else
+  out(c, sign((CTX_EVENT, nid, seq, payload), skN)).
+#endif
+
+(* Enrolment of an honest node (admin-authorised registration). *)
+let HonestNode(pkV: pkey) =
+  new nid: id; new skN: skey;
+  insert registry(nid, pk(skN));
+  out(c, (nid, pk(skN)));
+  (  !(in(c, m: bitstring); Node(nid, skN, pkV, m))      (* any software state *)
+   | !NodeEvents(nid, skN)
+   | (event Compromised(nid); out(c, skN)) ).              (* optional compromise *)
+
+(* The attacker may also enrol nodes whose keys it owns. *)
+let AttackerNode =
+  in(c, (nid: id, k: pkey));
+  event Compromised(nid);
+  insert registry(nid, k).
+
+(* ---- Queries ------------------------------------------------------------ *)
+(* Q1 (INV-1) evidence authentication: accepted evidence was produced by the
+   node for that very nonce and measurement, unless that node is compromised. *)
+query nid: id, n: nonce, hm: bitstring;
+  event(VAccept(nid, n, hm)) ==> event(NSend(nid, n, hm)) || event(Compromised(nid)).
+
+(* Q2 (INV-2) freshness / replay resistance: injective agreement. *)
+query nid: id, n: nonce, hm: bitstring;
+  inj-event(VAccept(nid, n, hm)) ==> inj-event(NSend(nid, n, hm)) || event(Compromised(nid)).
+
+(* Q3 challenge authenticity: a node answers only verifier-issued challenges. *)
+query nid: id, n: nonce;
+  event(NAcceptChallenge(nid, n)) ==> event(VIssue(nid, n)).
+
+(* Q4 sanity (reachability): the honest run completes; expected FALSE. *)
+query nid: id, n: nonce, hm: bitstring; event(VAccept(nid, n, hm)).
+
+process
+  new skV: skey; out(c, pk(skV));
+  ( !Verifier(skV) | !HonestNode(pk(skV)) | !AttackerNode )

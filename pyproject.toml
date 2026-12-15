@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aisemes"
+version = "1.0.0"
+description = "AI-SEMES: AI-enabled software-based semi-decentralized remote attestation framework"
+requires-python = ">=3.11"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+dependencies = [
+  "cryptography>=44",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "sqlalchemy>=2.0",
+  "httpx>=0.27",
+  "paho-mqtt>=2.1",
+  "psutil>=5.9",
+  "watchdog>=4",
+  "jinja2>=3.1",
+  "prometheus-client>=0.20",
+  "numpy>=1.26",
+  "pandas>=2.2",
+  "scikit-learn>=1.5",
+  "xgboost>=2.1",
+  "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2"]
+dev = ["pytest>=8", "pytest-cov", "hypothesis>=6", "locust>=2.29", "matplotlib>=3.9", "scipy>=1.13"]
+
+[project.scripts]
+aisemes = "aisemes.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aisemes*"]
+
+[tool.setuptools.package-data]
+aisemes = ["api/templates/*.html", "api/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "integration: needs Docker services (Mosquitto/PostgreSQL)",
+  "slow: long-running tests",
+]
+filterwarnings = ["ignore::DeprecationWarning:fastapi.testclient", "ignore:Using `httpx` with `starlette.testclient`"]
